@@ -92,3 +92,70 @@ if (equations.length) {
   document.fonts.ready.then(scheduleEquationHints);
   scheduleEquationHints();
 }
+
+const progressEl = document.querySelector('.reading-progress');
+if (progressEl) {
+  let progressFrame = 0;
+  function updateProgress() {
+    progressFrame = 0;
+    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+    const pct = scrollable > 0 ? Math.min(100, Math.max(0, (window.scrollY / scrollable) * 100)) : 0;
+    progressEl.style.setProperty('--read-progress', `${pct.toFixed(1)}%`);
+  }
+  function scheduleProgress() {
+    if (!progressFrame) progressFrame = requestAnimationFrame(updateProgress);
+  }
+  window.addEventListener('scroll', scheduleProgress, { passive: true });
+  window.addEventListener('resize', scheduleProgress, { passive: true });
+  if ('ResizeObserver' in window) {
+    const articleBody = document.querySelector('.article-body');
+    if (articleBody) new ResizeObserver(scheduleProgress).observe(articleBody);
+  }
+  updateProgress();
+}
+
+async function copyEquationTex(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* Fallback below when Clipboard API is unavailable. */ }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch { /* Ignore copy failure. */ }
+  area.remove();
+  return copied;
+}
+
+equations.forEach(equation => {
+  const tex = equation.getAttribute('data-tex');
+  if (!tex || equation.parentElement?.classList.contains('math-display-wrap')) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'math-display-wrap';
+  equation.parentNode.insertBefore(wrap, equation);
+  wrap.appendChild(equation);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'copy-tex-btn';
+  button.textContent = 'Copy TeX';
+  button.setAttribute('aria-label', 'Copy original LaTeX formula');
+  let timer = 0;
+  button.addEventListener('click', async () => {
+    const copied = await copyEquationTex(tex.trim());
+    if (!copied) return;
+    button.classList.add('is-copied');
+    button.textContent = 'Copied ✓';
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      button.classList.remove('is-copied');
+      button.textContent = 'Copy TeX';
+    }, 1600);
+  });
+  wrap.appendChild(button);
+});
